@@ -21,6 +21,7 @@
 package com.flowingcode.vaadin.addons.easyform;
 
 import com.flowingcode.vaadin.addons.demo.DemoSource;
+import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.formlayout.FormLayout.ResponsiveStep;
 import com.vaadin.flow.component.html.Div;
@@ -67,6 +68,7 @@ public class EasyFormCustomizedDemo extends Div {
     form.setSaveAction(person -> Notification.show("Person created"));
     form.setCancelAction(() -> Notification.show("Cancelled"));
     form.addButton("Reset", event -> form.reset());
+    form.addToButtonBarEnd(new Button("Help", event -> Notification.show("Fill in the form")));
 
     // Pre-populate for editing
     Person person = new Person();

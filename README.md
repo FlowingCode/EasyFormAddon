@@ -15,7 +15,7 @@ Vaadin Flow component that automatically generates a fully functional form from 
 * Automatic data binding and Bean Validation (`@NotNull`, `@Size`, `@Email`, `@Min`, `@Max`, ...)
 * Fluent per-field API: labels, placeholders, helper texts, validators, converters, custom components
 * Field states: visible, read-only, or hidden
-* Configurable save/cancel button bar with support for extra buttons
+* Configurable save/cancel button bar with support for extra buttons and components, aligned at the start or the end
 * Responsive multi-column layout with per-field column spanning
 
 ## Online demo
@@ -131,6 +131,10 @@ form.setResponsiveSteps(new ResponsiveStep("0", 1), new ResponsiveStep("600px", 
 // Button bar
 form.setSaveAction(person -> personService.save(person));
 form.setCancelAction(() -> navigateBack());
+form.addButton("Reset", event -> form.reset());
+form.addToButtonBarEnd(new Button("Help", event -> showHelp())); // any component, at the right
+// or, with nothing at the end, put save and cancel at the right
+form.setButtonBarJustifyContentMode(JustifyContentMode.END);
 
 // Pre-populate for editing
 form.setBean(existingPerson);

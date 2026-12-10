@@ -40,6 +40,7 @@ import com.vaadin.flow.component.datepicker.DatePicker;
 import com.vaadin.flow.component.datetimepicker.DateTimePicker;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.formlayout.FormLayout.ResponsiveStep;
+import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.BigDecimalField;
@@ -258,6 +259,8 @@ public class EasyForm<T> extends Composite<VerticalLayout>
     saveButton.addClickListener(event -> save());
     cancelButton.addClickListener(event -> cancel());
     buttonBar.add(saveButton, cancelButton);
+    // full width, so that the alignment and the end of the bar reach the right edge of the form
+    buttonBar.setWidthFull();
     getContent().setPadding(false);
     getContent().add(formLayout, buttonBar);
     discoverFields();
@@ -935,6 +938,123 @@ public class EasyForm<T> extends Composite<VerticalLayout>
     return this;
   }
 
+  /**
+   * Adds components to the start of the button bar, after the buttons already there. A component
+   * already in the button bar is moved.
+   *
+   * @param components the components to add, not {@code null}
+   * @return this, for method chaining
+   * @throws NullPointerException if any component is {@code null}
+   */
+  public EasyForm<T> addToButtonBar(final Component... components) {
+    for (final Component component : requireComponents(components)) {
+      // addToStart keeps a slot the component already had, such as the end of this bar
+      if (!component.getElement().isTextNode()) {
+        component.getElement().removeAttribute("slot");
+      }
+    }
+    final Set<EasyForm<?>> sources = formsHoldingInButtonBar(components);
+    buttonBar.addToStart(components);
+    updateButtonBar();
+    sources.forEach(form -> form.updateButtonBar());
+    return this;
+  }
+
+  /**
+   * Adds components to the end of the button bar, at the right in a left-to-right layout. A
+   * component already in the button bar is moved. While there are components at the end, they take
+   * the free space of the bar, so the alignment set with
+   * {@link #setButtonBarJustifyContentMode(JustifyContentMode)} has no visible effect.
+   *
+   * @param components the components to add, not {@code null}
+   * @return this, for method chaining
+   * @throws NullPointerException if any component is {@code null}
+   * @throws IllegalArgumentException if a component is a text node, such as
+   *     {@link com.vaadin.flow.component.Text}, which cannot be placed at the end; wrap it in a
+   *     component such as {@code Span} instead
+   */
+  public EasyForm<T> addToButtonBarEnd(final Component... components) {
+    // checked before adding any, so that a rejected component leaves the bar unchanged
+    for (final Component component : requireComponents(components)) {
+      if (component.getElement().isTextNode()) {
+        throw new IllegalArgumentException(
+            "A text node cannot be placed at the end of the button bar; wrap it in a component");
+      }
+    }
+    final Set<EasyForm<?>> sources = formsHoldingInButtonBar(components);
+    buttonBar.addToEnd(components);
+    for (final Component component : components) {
+      // moving a component already in this bar of an attached form detaches it briefly, and the
+      // layout clears its slot when that happens
+      component.getElement().setAttribute("slot", "end");
+    }
+    updateButtonBar();
+    sources.forEach(form -> form.updateButtonBar());
+    return this;
+  }
+
+  /**
+   * Removes components previously added to the button bar, with {@link #addButton},
+   * {@link #addToButtonBar} or {@link #addToButtonBarEnd}.
+   *
+   * @param components the components to remove, not {@code null}
+   * @return this, for method chaining
+   * @throws NullPointerException if any component is {@code null}
+   * @throws IllegalArgumentException if a component is not in the button bar, or is the save or
+   *     cancel button — use {@link #setSaveButtonVisible(boolean)} or
+   *     {@link #setCancelButtonVisible(boolean)} for those
+   */
+  public EasyForm<T> removeFromButtonBar(final Component... components) {
+    for (final Component component : requireComponents(components)) {
+      if (component == saveButton || component == cancelButton) {
+        throw new IllegalArgumentException(
+            "The save and cancel buttons cannot be removed; hide them instead");
+      }
+      if (buttonBar.getChildren().noneMatch(child -> child == component)) {
+        throw new IllegalArgumentException("The given component is not in the button bar");
+      }
+    }
+    buttonBar.remove(components);
+    updateButtonBar();
+    return this;
+  }
+
+  /**
+   * Sets how the components at the start of the button bar are aligned along it. The default is
+   * {@link JustifyContentMode#START}; {@link JustifyContentMode#END} puts the save and cancel
+   * buttons at the right in a left-to-right layout. Components added with
+   * {@link #addToButtonBarEnd} take the free space of the bar, so this has no visible effect while
+   * there are any.
+   *
+   * @param mode the alignment, not {@code null}
+   * @return this, for method chaining
+   * @throws NullPointerException if {@code mode} is {@code null}
+   */
+  public EasyForm<T> setButtonBarJustifyContentMode(final JustifyContentMode mode) {
+    buttonBar.setJustifyContentMode(Objects.requireNonNull(mode, "mode cannot be null"));
+    return this;
+  }
+
+  /** Returns the other forms whose button bar holds any of the given components. */
+  private Set<EasyForm<?>> formsHoldingInButtonBar(final Component... components) {
+    final Set<EasyForm<?>> forms = new LinkedHashSet<>();
+    for (final Component component : components) {
+      component.getParent().ifPresent(bar -> bar.getParent().flatMap(Component::getParent)
+          .filter(owner -> owner != this && owner instanceof EasyForm
+              && ((EasyForm<?>) owner).buttonBar == bar)
+          .ifPresent(owner -> forms.add((EasyForm<?>) owner)));
+    }
+    return forms;
+  }
+
+  private static Component[] requireComponents(final Component... components) {
+    Objects.requireNonNull(components, "components cannot be null");
+    for (final Component component : components) {
+      Objects.requireNonNull(component, "component cannot be null");
+    }
+    return components;
+  }
+
   // -- layout --
 
   /**
@@ -1335,7 +1455,10 @@ public class EasyForm<T> extends Composite<VerticalLayout>
         saveButtonVisibleOverride != null ? saveButtonVisibleOverride : saveAction != null);
     cancelButton.setVisible(
         cancelButtonVisibleOverride != null ? cancelButtonVisibleOverride : cancelAction != null);
-    buttonBar.setVisible(buttonBar.getChildren().anyMatch(Component::isVisible));
+    // an added component keeps the bar shown even while hidden, since its visibility can change
+    // without the bar being told
+    buttonBar.setVisible(saveButton.isVisible() || cancelButton.isVisible()
+        || buttonBar.getChildren().anyMatch(child -> child != saveButton && child != cancelButton));
   }
 
   private T createBeanInstance() {
