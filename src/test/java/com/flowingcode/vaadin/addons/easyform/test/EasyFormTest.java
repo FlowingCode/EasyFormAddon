@@ -34,14 +34,18 @@ import com.flowingcode.vaadin.addons.easyform.Person.Gender;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasLabel;
 import com.vaadin.flow.component.HasValue;
+import com.vaadin.flow.component.Text;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.datepicker.DatePicker;
+import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
@@ -847,6 +851,132 @@ public class EasyFormTest {
     assertThrows(IllegalArgumentException.class, () -> form.removeButton(form.getSaveButton()));
     assertThrows(IllegalArgumentException.class, () -> form.removeButton(form.getCancelButton()));
     assertThrows(IllegalArgumentException.class, () -> form.removeButton(new Button("Foreign")));
+  }
+
+  @Test
+  public void addToButtonBarPutsComponentsAtTheStartOrTheEnd() {
+    EasyForm<Person> form = new EasyForm<>(Person.class);
+    Component bar = form.getSaveButton().getParent().orElseThrow();
+    Div start = new Div();
+    Div end = new Div();
+    form.addToButtonBar(start).addToButtonBarEnd(end);
+    assertSame(bar, start.getParent().orElseThrow());
+    assertSame(bar, end.getParent().orElseThrow());
+    assertNull(start.getElement().getAttribute("slot"));
+    assertEquals("end", end.getElement().getAttribute("slot"));
+    // moving a component from the end to the start
+    form.addToButtonBar(end);
+    assertNull(end.getElement().getAttribute("slot"));
+    form.removeFromButtonBar(start, end);
+    assertTrue(start.getParent().isEmpty());
+    assertTrue(end.getParent().isEmpty());
+  }
+
+  @Test
+  public void buttonBarIsShownWhileItHoldsAnAddedComponent() {
+    EasyForm<Person> form = new EasyForm<>(Person.class);
+    Component bar = form.getSaveButton().getParent().orElseThrow();
+    assertFalse(bar.isVisible());
+    Div component = new Div();
+    form.addToButtonBarEnd(component);
+    assertTrue(bar.isVisible());
+    form.removeFromButtonBar(component);
+    assertFalse(bar.isVisible());
+  }
+
+  @Test
+  public void addToButtonBarClearsASlotFromElsewhere() {
+    EasyForm<Person> form = new EasyForm<>(Person.class);
+    Div component = new Div();
+    component.getElement().setAttribute("slot", "end");
+    form.addToButtonBar(component);
+    assertNull(component.getElement().getAttribute("slot"));
+  }
+
+  @Test
+  public void textIsAcceptedAtTheStartAndRejectedAtTheEnd() {
+    EasyForm<Person> form = new EasyForm<>(Person.class);
+    Component bar = form.getSaveButton().getParent().orElseThrow();
+    Text start = new Text("start");
+    form.addToButtonBar(start);
+    assertSame(bar, start.getParent().orElseThrow());
+    long before = bar.getChildren().count();
+    Div div = new Div();
+    // nothing is added when one of the components is rejected
+    assertThrows(IllegalArgumentException.class,
+        () -> form.addToButtonBarEnd(div, new Text("end")));
+    assertTrue(div.getParent().isEmpty());
+    assertEquals(before, bar.getChildren().count());
+  }
+
+  @Test
+  public void buttonBarStaysShownForAnAddedComponentThatBecomesVisible() {
+    EasyForm<Person> form = new EasyForm<>(Person.class);
+    Component bar = form.getSaveButton().getParent().orElseThrow();
+    Div component = new Div();
+    component.setVisible(false);
+    form.addToButtonBarEnd(component);
+    component.setVisible(true);
+    assertTrue(bar.isVisible());
+  }
+
+  @Test
+  public void buttonBarSpansTheFormAndCanBeJustified() {
+    EasyForm<Person> form = new EasyForm<>(Person.class);
+    HorizontalLayout bar = (HorizontalLayout) form.getSaveButton().getParent().orElseThrow();
+    assertEquals("100%", bar.getWidth());
+    assertEquals(JustifyContentMode.START, bar.getJustifyContentMode());
+    form.setButtonBarJustifyContentMode(JustifyContentMode.END);
+    assertEquals(JustifyContentMode.END, bar.getJustifyContentMode());
+    assertThrows(NullPointerException.class, () -> form.setButtonBarJustifyContentMode(null));
+  }
+
+  @Test
+  public void removeFromButtonBarRejectsForeignAndBuiltInComponents() {
+    EasyForm<Person> form = new EasyForm<>(Person.class);
+    assertThrows(NullPointerException.class, () -> form.addToButtonBar((Component) null));
+    assertThrows(NullPointerException.class, () -> form.addToButtonBarEnd((Component) null));
+    assertThrows(NullPointerException.class, () -> form.removeFromButtonBar((Component) null));
+    assertThrows(IllegalArgumentException.class,
+        () -> form.removeFromButtonBar(form.getSaveButton()));
+    assertThrows(IllegalArgumentException.class,
+        () -> form.removeFromButtonBar(form.getCancelButton()));
+    Div added = new Div();
+    form.addToButtonBar(added);
+    // nothing is removed when one of the components is rejected
+    assertThrows(IllegalArgumentException.class,
+        () -> form.removeFromButtonBar(added, new Div()));
+    assertTrue(added.getParent().isPresent());
+  }
+
+  @Test
+  public void addToButtonBarEndKeepsAMovedComponentAtTheEndOfAnAttachedForm() {
+    EasyForm<Person> form = new EasyForm<>(Person.class);
+    new UI().add(form);
+    Div first = new Div();
+    Div second = new Div();
+    form.addToButtonBarEnd(first, second);
+    form.addToButtonBarEnd(first);
+    assertEquals("end", first.getElement().getAttribute("slot"));
+    assertEquals("end", second.getElement().getAttribute("slot"));
+    assertSame(first, form.getSaveButton().getParent().get().getChildren()
+        .reduce((a, b) -> b).get());
+  }
+
+  @Test
+  public void buttonBarIsHiddenWhenItsLastComponentMovesToAnotherForm() {
+    EasyForm<Person> source = new EasyForm<>(Person.class);
+    EasyForm<Person> target = new EasyForm<>(Person.class);
+    Component sourceBar = source.getSaveButton().getParent().get();
+    Div atEnd = new Div();
+    Div atStart = new Div();
+    source.addToButtonBarEnd(atEnd);
+    source.addToButtonBar(atStart);
+    target.addToButtonBarEnd(atEnd);
+    assertTrue(sourceBar.isVisible());
+    target.addToButtonBar(atStart);
+    assertFalse(sourceBar.isVisible());
+    assertTrue(target.getSaveButton().getParent().get().isVisible());
   }
 
   // -- form-level component interfaces --
